@@ -1,13 +1,11 @@
-/**
- * modulesCatalog.js — 24 Ship & Surface Rover Modules
- * Primary exports sit at the top; curated module specs and builder sit below.
- */
+// modulesCatalog.js — 24 Ship & Surface Rover Modules
 
 export const MODULES_CATALOG = buildModulesCatalog();
 
 export function computeModuleBonuses(equippedIds = []) {
   const bonuses = { thrustEff: 0, fuelCap: 0, homeDiscount: 0, scanRadius: 0, driftControl: 0, hullMax: 0, roverChargeCap: 0, drillSpeed: 0, slopeTorque: 0, yieldMult: 0 };
-  const active = new Set(Array.isArray(equippedIds) ? equippedIds : Array.from(equippedIds || []));
+  const raw = Array.isArray(equippedIds) ? equippedIds : (equippedIds?.equippedModuleIds || equippedIds?.equippedModules || equippedIds || []);
+  const active = new Set(Array.isArray(raw) ? raw : Array.from(raw));
   for (const mod of MODULES_CATALOG) {
     if (active.has(mod.id) && Object.prototype.hasOwnProperty.call(bonuses, mod.statKey)) {
       bonuses[mod.statKey] = Math.round((bonuses[mod.statKey] + mod.statValue) * 1000) / 1000;

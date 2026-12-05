@@ -1,7 +1,6 @@
-/**
- * hazardsData.js — 24 Space & Planetary Surface Hazards for the Amber Reach
- * Primary exports at top; compact curated specs and builder below.
- */
+// hazardsData.js — 24 Space & Planetary Surface Hazards for the Amber Reach
+
+import { clamp } from '../discoveries/findsLog.js';
 
 export const HAZARDS_CATALOG = buildHazardsCatalog();
 
@@ -11,12 +10,12 @@ export function evaluateHazardAtSite(site, mode = 'space', moduleBonuses = {}) {
   const key = site ? (Number(site.ring || 1) * 7 + Number(site.biomeId || 0) * 3 + Math.round(site.angleDeg || 0)) : 0;
   const h = pool[Math.abs(key) % pool.length];
 
-  const ringScale = 1 + Math.max(0, ((site && site.ring) || 1) - 1) * 0.08;
-  const driftDamp = Math.min(0.6, Math.max(0, Number(moduleBonuses.driftControl || 0)));
-  const thrustSave = Math.min(0.5, Math.max(0, Number(moduleBonuses.thrustEff || 0)));
-  const hullShield = Math.min(0.55, Math.max(0, Number(moduleBonuses.hullMax || 0) / 100));
+  const ringScale = 1 + Math.max(0, (site?.ring || 1) - 1) * 0.08;
+  const driftDamp = clamp(Number(moduleBonuses.driftControl || 0), 0, 0.6);
+  const thrustSave = clamp(Number(moduleBonuses.thrustEff || 0), 0, 0.5);
+  const hullShield = clamp(Number(moduleBonuses.hullMax || 0) / 100, 0, 0.55);
   const scanBoost = Math.max(0, Number(moduleBonuses.scanRadius || 0));
-  const chargeResist = Math.min(0.5, Math.max(0, Number(moduleBonuses.roverChargeCap || 0) / 100));
+  const chargeResist = clamp(Number(moduleBonuses.roverChargeCap || 0) / 100, 0, 0.5);
 
   return {
     hazardId: h.id, code: h.code, name: h.name, domain: h.domain, severity: h.severity,

@@ -1,7 +1,4 @@
-/**
- * sonarSynth.js — Pure Web Audio API Procedural Acoustic Telemetry & Chimes
- * Primary domain exports sit at the top; safe AudioContext helpers sit below.
- */
+// sonarSynth.js — Pure Web Audio API Procedural Acoustic Telemetry & Chimes
 
 export function createSonarAudio() {
   return { audioCtx: null, muted: false, lastThrusterAt: 0, lastDrillAt: 0 };
@@ -34,37 +31,30 @@ export function playHaulTone(audio) {
 
 export function playThrusterPulse(audio) {
   const ac = ensureAudio(audio);
-  if (!ac) return;
-  const t = ac.currentTime;
-  if (t - audio.lastThrusterAt < 0.09) return;
-  audio.lastThrusterAt = t;
-  noise(ac, t, 0.08, 0.028, 320);
+  if (!ac || ac.currentTime - audio.lastThrusterAt < 0.09) return;
+  audio.lastThrusterAt = ac.currentTime;
+  noise(ac, ac.currentTime, 0.08, 0.028, 320);
 }
 
 export function playDrillHum(audio) {
   const ac = ensureAudio(audio);
-  if (!ac) return;
-  const t = ac.currentTime;
-  if (t - audio.lastDrillAt < 0.11) return;
-  audio.lastDrillAt = t;
-  tone(ac, t, 118, 134, 0.1, 0.045, 'sawtooth');
+  if (!ac || ac.currentTime - audio.lastDrillAt < 0.11) return;
+  audio.lastDrillAt = ac.currentTime;
+  tone(ac, ac.currentTime, 118, 134, 0.1, 0.045, 'sawtooth');
 }
 
 function ensureAudio(audio) {
   if (!audio || audio.muted || typeof globalThis.window === 'undefined') return null;
   const Ctor = globalThis.window.AudioContext || globalThis.window.webkitAudioContext;
   if (!Ctor) return null;
-  if (!audio.audioCtx) {
-    try { audio.audioCtx = new Ctor(); } catch { return null; }
-  }
+  if (!audio.audioCtx) { try { audio.audioCtx = new Ctor(); } catch { return null; } }
   if (audio.audioCtx.state === 'suspended') audio.audioCtx.resume().catch(() => {});
   return audio.audioCtx;
 }
 
-function tone(ac, t, f0, f1, dur, gainPeak, type) {
-  const osc = ac.createOscillator();
-  const gain = ac.createGain();
-  osc.type = type || 'sine';
+function tone(ac, t, f0, f1, dur, gainPeak, type = 'sine') {
+  const osc = ac.createOscillator(), gain = ac.createGain();
+  osc.type = type;
   osc.frequency.setValueAtTime(f0, t);
   osc.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
   gain.gain.setValueAtTime(0.0001, t);
@@ -75,12 +65,10 @@ function tone(ac, t, f0, f1, dur, gainPeak, type) {
 }
 
 function noise(ac, t, dur, gainPeak, cutoff) {
-  const n = Math.max(128, Math.floor(ac.sampleRate * dur));
-  const buf = ac.createBuffer(1, n, ac.sampleRate);
-  const data = buf.getChannelData(0);
+  const n = Math.max(128, Math.floor(ac.sampleRate * dur)), buf = ac.createBuffer(1, n, ac.sampleRate), data = buf.getChannelData(0);
   for (let i = 0; i < n; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
-  const src = ac.createBufferSource(); src.buffer = buf;
-  const flt = ac.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.setValueAtTime(cutoff, t);
-  const gain = ac.createGain(); gain.gain.setValueAtTime(gainPeak, t); gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const src = ac.createBufferSource(), flt = ac.createBiquadFilter(), gain = ac.createGain();
+  src.buffer = buf; flt.type = 'lowpass'; flt.frequency.setValueAtTime(cutoff, t);
+  gain.gain.setValueAtTime(gainPeak, t); gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(flt); flt.connect(gain); gain.connect(ac.destination); src.start(t);
 }

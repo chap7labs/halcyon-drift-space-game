@@ -1,141 +1,129 @@
-/**
- * surfaceRenderer.js — Side-View Planetary Surface Expedition, Lander, Rover & Thermal Drill
- * Primary exports at top; terrain & strata helpers sit below.
- */
+// surfaceRenderer.js — Side-View Planetary Surface Expedition, Lander, Rover & Thermal Drill
 
 import { drawRingedGasGiant } from './planetPainter.js';
+import { clamp, dot, lin, poly, rad, ring, rr, seg, txt } from './drawPrimitives.js';
 
-export function renderSurfaceExpedition(ctx, rs, state, time = 0) {
+export function renderSurfaceExpedition(c, rs, st, time = 0) {
   if (!rs) return;
-  drawAlienHorizon(ctx, rs, time);
-  drawDeposits(ctx, rs);
-  drawThermalDrillBeam(ctx, rs, time);
-  drawArticulatedRover(ctx, rs);
+  drawAlienHorizon(c, rs, time); drawDeposits(c, rs); drawThermalDrillBeam(c, rs, time); drawArticulatedRover(c, rs);
+  const rv = rs.rover;
+  if (rv && (Math.abs(rv.vx || 0) > 8 || rs.drillActive)) {
+    const dir = rv.facing >= 0 ? 1 : -1;
+    for (let i = 0; i < 3; i += 1) {
+      const px = rv.x - dir * (16 + i * 10) + Math.sin(time * 24 + i * 2) * 4, py = rv.y - 4 - i * 3;
+      dot(c, px, py, 14 - i * 2, rad(c, px, py, 1, px, py, 14 - i * 2, [[0, 'rgba(226,176,104,0.42)'], [1, 'rgba(216,177,104,0)']]));
+    }
+  }
   for (const p of rs.particles || []) {
     const a = Math.max(0, p.life / Math.max(0.01, p.maxLife));
-    ctx.fillStyle = p.kind === 'spark' ? `rgba(251,191,36,${a})` : `rgba(216,177,104,${a * 0.7})`;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.kind === 'spark' ? 2.5 : 3.2, 0, Math.PI * 2); ctx.fill();
+    if (p.kind === 'spark') { dot(c, p.x, p.y, 2.2, `rgba(255,250,220,${a})`); seg(c, p.x, p.y, p.x - (p.vx || 0) * 0.04, p.y - (p.vy || 0) * 0.04, `rgba(251,191,36,${a * 0.85})`, 1.6); }
+    else dot(c, p.x, p.y, 4.8 * (1.2 - a * 0.35), `rgba(216,177,104,${a * 0.55})`);
   }
 }
 
-export function drawAlienHorizon(ctx, rs, time = 0) {
-  const b = rs.biome || {}; const terrain = rs.terrain || [];
-  const sky = ctx.createLinearGradient(0, 0, 0, 480);
-  sky.addColorStop(0, b.skyTop || '#1f1210'); sky.addColorStop(1, b.skyHorizon || '#a64d28');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, 1024, 640);
-  ctx.fillStyle = 'rgba(244,228,193,0.45)';
-  for (let i = 0; i < 28; i += 1) ctx.fillRect((i * 193) % 1024, (i * 67) % 180, 1.5, 1.5);
+export function drawAlienHorizon(c, rs, time = 0) {
+  const b = rs.biome || {}, tr = rs.terrain || [];
+  c.fillStyle = lin(c, 0, 0, 0, 480, [[0, b.skyTop || '#1f1210'], [1, b.skyHorizon || '#a64d28']]); c.fillRect(0, 0, 1024, 640);
+  c.fillStyle = 'rgba(244,228,193,0.45)';
+  for (let i = 0; i < 28; i += 1) c.fillRect((i * 193) % 1024, (i * 67) % 180, 1.5, 1.5);
+  drawRingedGasGiant(c, 790, 168, 72, 'ochre_giant', time * 0.4, -0.28);
+  ridge(c, b.farRidgeColor || '#5c2618', 355, 42, 0.0085, 1.2); ridge(c, b.midRidgeColor || '#7d3420', 392, 34, 0.014, 2.8);
 
-  drawRingedGasGiant(ctx, 790, 168, 72, 'ochre_giant', time * 0.4, -0.28);
-  ridge(ctx, b.farRidgeColor || '#5c2618', 355, 42, 0.0085, 1.2);
-  ridge(ctx, b.midRidgeColor || '#7d3420', 392, 34, 0.014, 2.8);
-
-  if (terrain.length > 1) {
-    ctx.beginPath(); ctx.moveTo(0, 640);
-    for (const pt of terrain) ctx.lineTo(pt.x, pt.y);
-    ctx.lineTo(1024, 640); ctx.closePath();
-    const g = ctx.createLinearGradient(0, 410, 0, 640);
-    g.addColorStop(0, b.groundColor || '#411c13'); g.addColorStop(1, '#091212');
-    ctx.fillStyle = g; ctx.fill();
-    ctx.strokeStyle = b.strataGlow || '#ff9e4a'; ctx.lineWidth = 2.2;
-    ctx.beginPath(); terrain.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y))); ctx.stroke();
+  if (tr.length > 1) {
+    c.save(); c.fillStyle = lin(c, 0, 410, 0, 640, [[0, b.groundColor || '#411c13'], [1, '#091212']]);
+    poly(c, [[0, 640], ...tr.map((pt) => [pt.x, pt.y]), [1024, 640]], true);
+    c.clip(); drawStrataBands(c, tr, b.strataGlow || '#ff9e4a'); c.restore();
+    c.strokeStyle = b.strataGlow || '#ff9e4a'; c.lineWidth = 2.4; c.beginPath();
+    tr.forEach((pt, i) => (i === 0 ? c.moveTo(pt.x, pt.y) : c.lineTo(pt.x, pt.y))); c.stroke();
   }
 
-  ctx.save(); ctx.translate(Number(rs.landerX || 110), Number(rs.landerY || 452));
-  ctx.strokeStyle = '#d8b168'; ctx.lineWidth = 3; seg(ctx, -24, 0, -12, -26); seg(ctx, 24, 0, 12, -26);
-  ctx.fillStyle = '#f4e4c1'; ctx.strokeStyle = '#9e7b3b'; ctx.lineWidth = 2;
-  poly(ctx, [[-18, -22], [-11, -54], [11, -54], [18, -22]], true); ctx.stroke();
-  ctx.strokeStyle = '#d8b168'; seg(ctx, 0, -54, 0, -82);
-  ctx.fillStyle = `rgba(94,234,212,${0.55 + Math.sin(time * 4.5) * 0.45})`; ctx.beginPath(); ctx.arc(0, -84, 5.5, 0, Math.PI * 2); ctx.fill();
-  ctx.font = '800 10px sans-serif'; ctx.fillStyle = '#fde68a'; ctx.textAlign = 'center'; ctx.fillText('LANDER · RETURN', 0, -98);
-  ctx.restore();
+  c.save(); c.translate(rs.landerX || 110, rs.landerY || 452);
+  seg(c, -24, 0, -12, -26, '#d8b168', 3); seg(c, 24, 0, 12, -26);
+  c.fillStyle = '#f4e4c1'; c.strokeStyle = '#9e7b3b'; c.lineWidth = 2;
+  poly(c, [[-18, -22], [-11, -54], [11, -54], [18, -22]], true, true);
+  seg(c, 0, -54, 0, -82, '#d8b168', 2);
+  dot(c, 0, -84, 5.5, `rgba(94,234,212,${0.55 + Math.sin(time * 4.5) * 0.45})`);
+  txt(c, 'LANDER · RETURN', 0, -98, '#fde68a', 10, 800, 'center'); c.restore();
 }
 
-export function drawArticulatedRover(ctx, rs) {
+export function drawArticulatedRover(c, rs) {
   const rv = rs.rover;
   if (!rv) return;
   const dir = rv.facing >= 0 ? 1 : -1;
-  ctx.save(); ctx.translate(rv.x, rv.y); ctx.rotate(slopeAt(rs.terrain, rv.x) * 0.72); ctx.scale(1.25, 1.25);
-
-  const beam = ctx.createLinearGradient(dir * 20, -18, dir * 82, -8);
-  beam.addColorStop(0, 'rgba(255,244,200,0.48)'); beam.addColorStop(1, 'rgba(255,244,200,0)');
-  ctx.fillStyle = beam; poly(ctx, [[dir * 21, -20], [dir * 82, -32], [dir * 82, 2], [dir * 21, -13]], true);
-
-  ctx.fillStyle = '#fbf2dc'; ctx.strokeStyle = '#c49648'; ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.roundRect(-22, -25, 44, 15, 4); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#d8b168'; ctx.fillRect(-16, -21, 18, 4);
-  ctx.fillStyle = '#5eead4'; ctx.fillRect(dir > 0 ? 7 : -13, -21, 7, 4);
-  ctx.fillStyle = '#fffbeb'; ctx.beginPath(); ctx.arc(dir * 22, -16.5, 3, 0, Math.PI * 2); ctx.fill();
-
-  ctx.strokeStyle = '#e8c476'; ctx.lineWidth = 1.8; seg(ctx, dir * -8, -25, dir * -8, -39);
-  ctx.beginPath(); ctx.arc(dir * -6, -41, 6, -0.8, 0.9); ctx.stroke();
-
-  for (const wx of [-18, 0, 18]) {
-    ctx.fillStyle = '#142020'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(wx, -6.5, 6.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e8c476'; ctx.beginPath(); ctx.arc(wx, -6.5, 2.2, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
+  c.save(); c.translate(rv.x, rv.y); c.rotate(slopeAt(rs.terrain, rv.x) * 0.72); c.scale(1.25, 1.25);
+  c.fillStyle = lin(c, dir * 20, -18, dir * 82, -8, [[0, 'rgba(255,244,200,0.48)'], [1, 'rgba(255,244,200,0)']]);
+  poly(c, [[dir * 21, -20], [dir * 82, -32], [dir * 82, 2], [dir * 21, -13]], true);
+  rr(c, -22, -25, 44, 15, 4, '#fbf2dc', '#c49648', 1.8);
+  c.fillStyle = '#d8b168'; c.fillRect(-16, -21, 18, 4); c.fillStyle = '#5eead4'; c.fillRect(dir > 0 ? 7 : -13, -21, 7, 4);
+  dot(c, dir * 22, -16.5, 3, '#fffbeb');
+  seg(c, dir * -8, -25, dir * -8, -39, '#e8c476', 1.8); ring(c, dir * -6, -41, 6, '#e8c476', 1.8, -0.8, 0.9);
+  for (const wx of [-18, 0, 18]) { dot(c, wx, -6.5, 6.8, '#142020'); ring(c, wx, -6.5, 6.8, '#fde68a', 2.2); dot(c, wx, -6.5, 2.2, '#e8c476'); }
+  c.restore();
 }
 
-export function drawThermalDrillBeam(ctx, rs, time = 0) {
-  const rv = rs.rover;
-  const active = Boolean(rs.drillActive || rs.drilling);
+export function drawThermalDrillBeam(c, rs, time = 0) {
+  const rv = rs.rover, act = Boolean(rs.drillActive || rs.drilling);
   if (!rv) return;
-  ctx.save();
-  const cone = ctx.createLinearGradient(rv.x, rv.y, rv.x, rv.y + 88);
-  cone.addColorStop(0, `rgba(94,234,212,${active ? 0.4 : 0.18})`); cone.addColorStop(1, 'rgba(94,234,212,0)');
-  ctx.fillStyle = cone; poly(ctx, [[rv.x, rv.y - 6], [rv.x - 46, rv.y + 84], [rv.x + 46, rv.y + 84]], true);
+  c.save();
+  c.fillStyle = lin(c, rv.x, rv.y, rv.x, rv.y + 88, [[0, `rgba(94,234,212,${act ? 0.42 : 0.18})`], [1, 'rgba(94,234,212,0)']]);
+  poly(c, [[rv.x, rv.y - 6], [rv.x - 46, rv.y + 84], [rv.x + 46, rv.y + 84]], true);
+  for (const rOff of [26, 46, 66]) ring(c, rv.x, rv.y, rOff, `rgba(94,234,212,${act ? 0.45 : 0.2})`, 1.1, Math.PI * 0.28, Math.PI * 0.72);
 
-  ctx.strokeStyle = `rgba(94,234,212,${active ? 0.45 : 0.2})`; ctx.lineWidth = 1.1;
-  for (const rOff of [26, 46, 66]) { ctx.beginPath(); ctx.arc(rv.x, rv.y, rOff, Math.PI * 0.28, Math.PI * 0.72); ctx.stroke(); }
-
-  if (active) {
-    const j = Math.sin(time * 65) * 1.4;
-    for (const [col, w, len] of [['rgba(245,158,11,0.55)', 8, 44], ['#fbbf24', 4, 44], ['#fffbeb', 1.6, 42]]) {
-      ctx.strokeStyle = col; ctx.lineWidth = w; seg(ctx, rv.x, rv.y - 8, rv.x + j, rv.y + len);
-    }
+  if (act) {
+    const dep = (rs.deposits || []).find((d) => !d.extracted && Math.abs(d.x - rv.x) <= 46);
+    const iy = dep ? Math.min(rv.y + 72, dep.surfaceY + dep.depth) : rv.y + 46, ix = rv.x + Math.sin(time * 65) * 1.4;
+    for (const [col, w] of [['rgba(245,158,11,0.52)', 11], ['#fbbf24', 5.5], ['#5eead4', 2.8], ['#fffef5', 1.6]]) seg(c, rv.x, rv.y - 8, ix, iy, col, w);
+    dot(c, ix, iy, 26, rad(c, ix, iy, 2, ix, iy, 26, [[0, '#ffffff'], [0.35, 'rgba(253,230,138,0.92)'], [0.7, 'rgba(245,158,11,0.4)'], [1, 'rgba(245,158,11,0)']]));
+    for (let k = 0; k < 6; k += 1) { const a = time * 14 + (k / 6) * Math.PI * 2, len = 10 + (k % 2) * 8; seg(c, ix, iy, ix + Math.cos(a) * len, iy + Math.sin(a) * len, '#fffef2', 1.8); }
   }
-  ctx.restore();
+  c.restore();
 }
 
-function drawDeposits(ctx, rs) {
-  const rv = rs.rover || { x: 148 };
-  let best = null; let minD = 130;
+function drawStrataBands(c, tr, glowCol) {
+  for (const [d, fill] of [[18, 'rgba(216,138,62,0.28)'], [44, 'rgba(164,82,36,0.34)'], [76, 'rgba(226,160,82,0.22)'], [114, 'rgba(84,40,22,0.38)']]) {
+    const pts = tr.map((pt, i) => [pt.x, pt.y + d + Math.sin(i * 0.25 + d) * 4]);
+    c.fillStyle = fill; poly(c, [[0, 640], ...pts, [1024, 640]], true);
+    c.strokeStyle = d === 18 ? glowCol : 'rgba(244,200,132,0.22)'; c.lineWidth = d === 18 ? 1.4 : 1; c.beginPath();
+    pts.forEach(([x, y], i) => (i === 0 ? c.moveTo(x, y) : c.lineTo(x, y))); c.stroke();
+  }
+}
+
+function drawDeposits(c, rs) {
+  const rv = rs.rover || { x: 148 }; let best = null, minD = 130;
   for (const d of rs.deposits || []) { const dist = Math.abs(d.x - rv.x); if (!d.extracted && dist < minD) { minD = dist; best = d; } }
-
-  ctx.save();
+  c.save();
   for (const d of rs.deposits || []) {
-    const col = d.kind === 'fuel' ? '#f59e0b' : d.kind === 'core' ? '#5eead4' : '#fde68a';
-    const depY = d.surfaceY + d.depth;
-    ctx.globalAlpha = d.extracted ? 0.22 : 0.94; ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(d.x, depY, 8.5, 0, Math.PI * 2); ctx.fill();
+    const col = d.kind === 'fuel' ? '#f59e0b' : d.kind === 'core' ? '#5eead4' : '#fde68a', dy = d.surfaceY + d.depth;
+    c.globalAlpha = d.extracted ? 0.22 : 0.94;
+    if (!d.extracted) {
+      for (const [x1, y1, x2, y2] of [[-14, -8, -28, -14], [15, -6, 30, -12], [-8, 12, -20, 24], [10, 10, 22, 22]]) {
+        c.beginPath(); c.moveTo(d.x, dy); c.lineTo(d.x + x1, dy + y1); c.lineTo(d.x + x2, dy + y2);
+        c.strokeStyle = col; c.lineWidth = 2.4; c.stroke(); c.strokeStyle = 'rgba(255,254,235,0.75)'; c.lineWidth = 0.9; c.stroke();
+      }
+      dot(c, d.x, dy, 18, rad(c, d.x, dy, 2, d.x, dy, 18, [[0, col], [1, 'rgba(7,20,20,0)']]));
+    }
+    c.fillStyle = col; poly(c, [[d.x, dy - 10], [d.x + 8, dy - 2], [d.x + 5, dy + 8], [d.x - 5, dy + 8], [d.x - 8, dy - 2]], true);
+    dot(c, d.x, dy, 3, '#fffbeb');
     if (d === best) {
-      ctx.globalAlpha = 1;
-      const label = `${d.label.toUpperCase()}${d.progress > 0 ? ` ${Math.round(d.progress * 100)}%` : ''}`;
-      ctx.font = '800 10.5px sans-serif';
-      const lw = ctx.measureText(label).width + 12;
-      const lx = Math.max(16 + lw * 0.5, Math.min(1008 - lw * 0.5, d.x));
-      const ly = Math.min(538, depY + 22);
-      ctx.fillStyle = 'rgba(7,20,20,0.86)'; ctx.strokeStyle = col; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.roundRect(lx - lw * 0.5, ly - 9, lw, 18, 4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fbf2dc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, lx, ly + 0.5);
+      c.globalAlpha = 1;
+      const lbl = `${d.label.toUpperCase()}${d.progress > 0 ? ` ${Math.round(d.progress * 100)}%` : ''}`;
+      c.font = '800 10.5px sans-serif';
+      const lw = c.measureText(lbl).width + 12, lx = clamp(d.x, 16 + lw * 0.5, 1008 - lw * 0.5), ly = Math.min(538, dy + 24);
+      rr(c, lx - lw * 0.5, ly - 9, lw, 18, 4, 'rgba(7,20,20,0.88)', col, 1.1);
+      c.textBaseline = 'middle'; txt(c, lbl, lx, ly + 0.5, '#fbf2dc', 10.5, 800, 'center');
     }
   }
-  ctx.restore();
+  c.restore();
 }
 
-function ridge(ctx, col, baseY, amp, freq, phase) {
-  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, 640);
-  for (let x = 0; x <= 1024; x += 16) ctx.lineTo(x, baseY - Math.sin(x * freq + phase) * amp - Math.cos(x * freq * 2.1) * amp * 0.45);
-  ctx.lineTo(1024, 640); ctx.closePath(); ctx.fill();
+function ridge(c, col, baseY, amp, freq, phase) {
+  c.fillStyle = col; c.beginPath(); c.moveTo(0, 640);
+  for (let x = 0; x <= 1024; x += 16) c.lineTo(x, baseY - Math.sin(x * freq + phase) * amp - Math.cos(x * freq * 2.1) * amp * 0.45);
+  c.lineTo(1024, 640); c.closePath(); c.fill();
 }
 
-function slopeAt(terrain, x) {
-  if (!terrain || terrain.length < 2) return 0;
-  const i = Math.max(1, Math.min(terrain.length - 2, Math.floor((x / 1024) * (terrain.length - 1))));
-  return Math.atan2(terrain[i + 1].y - terrain[i - 1].y, Math.max(1, terrain[i + 1].x - terrain[i - 1].x));
+function slopeAt(tr, x) {
+  if (!tr || tr.length < 2) return 0;
+  const i = clamp(Math.floor((x / 1024) * (tr.length - 1)), 1, tr.length - 2);
+  return Math.atan2(tr[i + 1].y - tr[i - 1].y, Math.max(1, tr[i + 1].x - tr[i - 1].x));
 }
-
-function seg(ctx, x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
-function poly(ctx, pts, fill) { ctx.beginPath(); pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y))); ctx.closePath(); if (fill) ctx.fill(); }

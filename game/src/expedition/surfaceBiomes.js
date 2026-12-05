@@ -1,7 +1,4 @@
-/**
- * surfaceBiomes.js — 48 Planetary Surface Biomes & Layered Rover Strata Palettes
- * Primary exports sit at the top; curated biome specs and builder sit below.
- */
+// surfaceBiomes.js — 48 Planetary Surface Biomes & Layered Rover Strata Palettes
 
 export const SURFACE_BIOMES = buildSurfaceBiomes();
 

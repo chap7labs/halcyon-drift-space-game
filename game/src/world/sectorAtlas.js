@@ -1,7 +1,4 @@
-/**
- * sectorAtlas.js — Amber Reach 8-Ring Orbital Cartography (144 Sector Sites)
- * Primary exports at top; tabular ring specs and builders below.
- */
+// sectorAtlas.js — Amber Reach 8-Ring Orbital Cartography (144 Sector Sites)
 
 export const RING_CONFIGS = [
   { ring: 1, name: 'Inner Ember Shelf', orbitalRadius: 180, yieldMultiplier: 1.0, homeCostFactor: 0.45, accentColor: '#f3a953' },
