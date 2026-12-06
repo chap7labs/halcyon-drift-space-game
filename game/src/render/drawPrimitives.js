@@ -10,17 +10,10 @@ export function txt(c, s, x, y, col, sz = 12, w = 800, al = 'left') {
   c.font = `${w} ${sz}px sans-serif`; c.fillStyle = col; c.textAlign = al; c.fillText(s, x, y);
 }
 
-export function fitTxt(c, s, x, y, col, sz, w, al, mw) {
+export function fitTxt(c, s, x, y, col, sz, w, al, mw, min = 7.5) {
   let n = sz; const t = String(s || '');
-  while (n > 8.5) { c.font = `${w} ${n}px sans-serif`; if (c.measureText(t).width <= mw) break; n -= 0.5; }
-  c.fillStyle = col; c.textAlign = al; c.fillText(t, x, y);
-}
-
-export function pill(c, cx, cy, s, fg, bg, br, sz = 11, lw = 1.4) {
-  c.font = `800 ${sz}px sans-serif`;
-  const w = c.measureText(s).width + 14;
-  rr(c, cx - w * 0.5, cy - 10, w, 20, 5, bg, br, lw);
-  c.textBaseline = 'middle'; txt(c, s, cx, cy + 0.5, fg, sz, 800, 'center');
+  for (; n > min; n = Math.max(min, n - 0.5)) { c.font = `${w} ${n}px sans-serif`; if (c.measureText(t).width <= mw) break; }
+  c.font = `${w} ${n}px sans-serif`; c.fillStyle = col; c.textAlign = al; c.fillText(t, x, y, mw);
 }
 
 export function dot(c, x, y, r, col) { if (col) c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }

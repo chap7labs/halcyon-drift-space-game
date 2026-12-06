@@ -1,32 +1,27 @@
 // planetPainter.js — Painterly Ringed Giants, Sector Bodies & Wonder Phenomena
 
 import { RING_CONFIGS } from '../world/sectorAtlas.js';
-import { clamp, dot, elli, lin, markBox, poly, rad, ring, rr, seg, txt } from './drawPrimitives.js';
+import { clamp, dot, elli, lin, markBox, poly, rad, ring, seg, txt } from './drawPrimitives.js';
 
 export function drawRingedGasGiant(c, x, y, r, style = 'ochre_giant', time = 0, tilt = -0.34) {
   const p = pal(style), rx = r * 2.42, ry = r * 0.62;
   c.save(); c.translate(x, y);
-  dot(c, 0, 0, r * 1.95, rad(c, 0, 0, r * 0.65, 0, 0, r * 1.95, [[0, p[6]], [1, 'rgba(7,20,20,0)']]));
-  c.save(); c.rotate(tilt); ringHalf(c, r, rx, ry, p, Math.PI, Math.PI * 2, 0.84); c.restore();
+  dot(c, 0, 0, r * 1.95, rad(c, 0, 0, r * 0.65, 0, 0, r * 1.95, [[0, p[6]], [1, g0]]));
+  c.save(); c.rotate(tilt); ringHalf(c, r, rx, ry, p, Math.PI, 6.28, 0.84); c.restore();
 
-  c.save(); c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.clip();
+  c.save(); c.beginPath(); c.arc(0, 0, r, 0, 6.28); c.clip();
   c.fillStyle = lin(c, -r * 0.85, -r * 0.75, r * 0.9, r * 0.85, [[0, p[0]], [0.52, p[1]], [1, p[2]]]);
   c.fillRect(-r, -r, r * 2, r * 2);
   c.save(); c.rotate(tilt * 0.55);
   [-0.56, -0.3, -0.06, 0.22, 0.48].forEach((off, i) => {
     c.globalAlpha = i === 2 ? 0.52 : 0.36;
-    elli(c, 0, off * r + Math.sin(time * 0.45 + i * 1.7) * r * 0.03, r * 1.15, (i === 2 ? 0.19 : 0.14) * r, 0, 0, Math.PI * 2, i % 2 === 0 ? p[4] : p[5], 1, true);
+    elli(c, 0, off * r + Math.sin(time * 0.45 + i * 1.7) * r * 0.03, r * 1.15, (i === 2 ? 0.19 : 0.14) * r, 0, 0, 6.28, i % 2 ? p[5] : p[4], 1, true);
   });
-  c.restore();
-  c.fillStyle = rad(c, -r * 0.42, -r * 0.36, r * 0.22, r * 0.24, r * 0.2, r * 1.28, [[0, 'rgba(255,240,205,0.18)'], [0.5, 'rgba(7,20,20,0.08)'], [0.78, 'rgba(7,20,20,0.68)'], [1, 'rgba(4,12,12,0.94)']]);
-  c.fillRect(-r, -r, r * 2, r * 2);
-  c.globalAlpha = 0.72;
-  ring(c, 0, 0, r - 1, p[3], Math.max(1.5, r * 0.08), Math.PI * 0.88, Math.PI * 1.78);
-  c.restore();
+  c.restore(); shadeSphere(c, r, p[3], 0.72); c.restore();
 
   c.save(); c.rotate(tilt); c.save();
   poly(c, [[r * 0.15, -r * 0.15], [rx * 1.05, -ry * 1.35], [rx * 1.05, -ry * 0.05]]); c.clip();
-  ringHalf(c, r, rx, ry, ['rgba(4,12,12,0.78)', 'rgba(4,12,12,0.82)', 'rgba(4,12,12,0.75)'], Math.PI, Math.PI * 2, 1); c.restore();
+  const dk = 'rgba(4,12,12,0.8)'; ringHalf(c, r, rx, ry, [dk, dk, dk], Math.PI, 6.28, 1); c.restore();
   ringHalf(c, r, rx, ry, p, 0, Math.PI, 0.95); c.restore(); c.restore();
 }
 
@@ -35,70 +30,69 @@ export function drawSectorPlanet(c, site, sx, sy, scale, time = 0, locked = fals
   const r = Math.max(5.5, (site.visualRadius || 16) * scale), p = pal(site.paletteKey), rev = site.revealed !== false;
   c.save(); c.globalAlpha = rev ? 1 : 0.34;
   if (site.hasRings || site.bodyKind === 'gas_giant') drawRingedGasGiant(c, sx, sy, r, site.paletteKey, time, site.hasRings ? -0.34 : -0.22);
-  else dot(c, sx, sy, r, rad(c, sx - r * 0.35, sy - r * 0.35, r * 0.1, sx, sy, r, [[0, p[0]], [0.58, p[1]], [1, '#071414']]));
+  else drawWorld(c, site, sx, sy, r, p, time);
 
-  if (site.relayed) ring(c, sx, sy, r + 8, `rgba(94,234,212,${0.68 + Math.sin(time * 3.2) * 0.22})`, 2);
+  if (site.relayed) ring(c, sx, sy, r + 7, `rgba(94,234,212,${0.68 + Math.sin(time * 3.2) * 0.22})`, 2);
   else if (site.hauled) { c.fillStyle = '#f59e0b'; c.fillRect(sx + r + 1, sy - 5, 7, 7); }
-
   if (site.claimedByRival) {
-    c.globalAlpha = 1;
-    const dx = sx + r + 6, dy = sy - Math.min(10, r * 0.45);
+    c.globalAlpha = 1; const dx = sx + r + 6, dy = sy - Math.min(10, r * 0.45);
     c.fillStyle = '#fb7185'; c.strokeStyle = '#fff1f2'; c.lineWidth = 1.4;
     poly(c, [[dx, dy - 6], [dx + 6, dy], [dx, dy + 6], [dx - 6, dy]], true, true);
   }
 
   const prio = locked || hovered || site.name === 'Vespera-IV' || site.id === state?.scanAnswer?.siteId;
-  if (prio && rev && sx >= 18 && sx <= 730 && sy >= 72 && sy <= 535) {
+  if (prio && rev && sx >= 18 && sx <= 1006 && sy >= 58 && sy <= 502) {
     const mult = RING_CONFIGS[clamp(site.ring || 1, 1, 8) - 1].yieldMultiplier;
     const lbl = `${site.name.toUpperCase()} · R${site.ring} ×${mult.toFixed(1)}`;
-    c.font = '700 11px sans-serif';
-    const w = c.measureText(lbl).width + 14;
-    const by = sy + r + (site.hasRings ? 16 : 10), ay = sy - r - (site.hasRings ? 34 : 28), cx = clamp(sx - w * 0.5, 16, 730 - w);
-    const ch = [{ x: cx, y: clamp(by, 72, 517), w, h: 18 }, { x: cx, y: clamp(ay, 72, 517), w, h: 18 }]
-      .sort((a, b) => (layout?.pen ? layout.pen(a, 4, site.id) - layout.pen(b, 4, site.id) : 0))[0];
-    rr(c, ch.x, ch.y, w, 18, 4, locked ? 'rgba(12,31,30,0.94)' : 'rgba(7,20,20,0.88)', locked || hovered ? '#5eead4' : 'rgba(216,177,104,0.65)', locked || hovered ? 1.5 : 1);
-    c.textBaseline = 'middle';
-    txt(c, lbl, ch.x + w * 0.5, ch.y + 9.5, locked || hovered ? '#f4e4c1' : '#e6c36c', 11, 700, 'center');
-    markBox(layout, ch.x, ch.y, w, 18);
+    c.font = '800 11px sans-serif';
+    const w = c.measureText(lbl).width + 8, cx = clamp(sx - w * 0.5, 18, 1006 - w), rx = r * (site.hasRings ? 2.55 : 1.2);
+    const bx = (x, y) => ({ x: clamp(x, 18, 1006 - w), y: clamp(y, 58, 486), w, h: 16 });
+    const ch = [bx(cx, sy + r + (site.hasRings ? 16 : 10)), bx(cx, sy - r - (site.hasRings ? 28 : 22)), bx(sx - rx - w - 10, sy - 8), bx(sx + rx + 10, sy - 8)]
+      .sort((a, b) => (layout?.pen ? layout.pen(a, 12, site.id) - layout.pen(b, 12, site.id) : 0))[0];
+    c.save(); c.shadowColor = 'rgba(4,12,12,0.96)'; c.shadowBlur = 5; c.textBaseline = 'middle';
+    txt(c, lbl, ch.x + w * 0.5, ch.y + 8, locked || hovered ? '#fbf2dc' : '#e6c36c', 11, 800, 'center');
+    c.restore(); markBox(layout, ch.x, ch.y, w, 16);
   }
   c.restore();
 }
 
 export function drawWonderPhenomenon(c, wonder, cx, cy, r, time = 0) {
   c.save(); c.translate(cx, cy);
-  dot(c, 0, 0, r * 1.18, rad(c, 0, 0, r * 0.08, 0, 0, r * 1.18, [[0, 'rgba(94,234,212,0.34)'], [0.42, 'rgba(245,158,11,0.28)'], [1, 'rgba(7,20,20,0)']]));
-  const oR = r * 0.94;
-  ring(c, 0, 0, oR, '#d8b168', 2.4); ring(c, 0, 0, oR * 0.92, 'rgba(244,222,156,0.45)', 1);
-  for (let i = 0; i < 36; i += 1) {
-    const a = (i / 36) * Math.PI * 2, m = i % 3 === 0, r0 = oR * (m ? 0.87 : 0.91);
-    seg(c, Math.cos(a) * r0, Math.sin(a) * r0, Math.cos(a) * oR, Math.sin(a) * oR, m ? '#fde68a' : 'rgba(216,177,104,0.6)', m ? 1.6 : 1);
-  }
-  [[0.82, 0.44, 0.28, '#e8c476'], [0.68, 0.56, -0.36, '#5eead4']].forEach(([f, ryF, spd, col], i) => {
-    c.save(); c.rotate(time * spd + i * 0.85); elli(c, 0, 0, r * f, r * f * ryF, i * 0.4, 0, Math.PI * 2, col, 1.6); c.restore();
-  });
-  ring(c, 0, 0, r * 0.54 * (1 + Math.sin(time * 2.6) * 0.03), 'rgba(94,234,212,0.56)', 1.4);
-  ring(c, 0, 0, r * 0.4 * (1 + Math.sin(time * 2.6 + 1.5) * 0.03), 'rgba(167,243,208,0.78)', 1.8);
-
-  const tY = -r * 0.54, fY = r * 0.46;
-  for (const [sg, c0, c1, c2] of [[-1, '#fffbeb', '#fbbf24', '#b45309'], [1, '#ecfeff', '#22d3ee', '#0f766e']]) {
-    c.fillStyle = lin(c, sg * r * 0.17, tY, 0, fY, [[0, c0], [0.5, c1], [1, c2]]);
-    poly(c, [[0, tY], [sg * r * 0.17, -r * 0.06], [sg * r * 0.11, r * 0.34], [0, fY]], true);
-  }
-  seg(c, 0, tY, 0, fY, 'rgba(255,254,242,0.9)', 1.4);
-  dot(c, 0, -r * 0.06, r * 0.16, rad(c, 0, -r * 0.06, 1, 0, -r * 0.06, r * 0.16, [[0, '#ffffff'], [0.45, 'rgba(253,230,138,0.85)'], [1, 'rgba(94,234,212,0)']]));
-  for (let s = 0; s < 6; s += 1) {
-    const a = time * 0.72 + (s / 6) * Math.PI * 2, mx = Math.cos(a) * r * 0.72, my = Math.sin(a) * r * 0.56;
-    dot(c, mx, my, 5.2, s % 2 === 0 ? 'rgba(253,230,138,0.34)' : 'rgba(94,234,212,0.34)');
-    dot(c, mx, my, 2.6, s % 2 === 0 ? '#fef3c7' : '#a7f3d0');
-  }
+  ring(c, 0, 0, r * 0.94, '#d8b168', 2.2); ring(c, 0, 0, r * 0.54, 'rgba(94,234,212,0.56)', 1.4);
+  c.save(); c.rotate(time * 0.28); elli(c, 0, 0, r * 0.82, r * 0.36, 0.4, 0, 6.28, '#e8c476', 1.6); c.restore();
+  c.fillStyle = '#fbbf24'; poly(c, [[0, -r * 0.54], [r * 0.16, 0], [0, r * 0.46], [-r * 0.16, 0]], true);
   c.restore();
 }
 
-function ringHalf(c, r, rx, ry, p, a0, a1, al) {
-  c.globalAlpha = al;
-  const k = p.length - 3;
-  [[1.0, 0.14, p[k]], [0.84, 0.11, p[k + 1]], [0.69, 0.13, p[k + 2]]].forEach(([sc, w, col]) => elli(c, 0, 0, rx * sc, ry * sc, 0, a0, a1, col, Math.max(2, r * w)));
+function drawWorld(c, site, sx, sy, r, p, time) {
+  const sd = (Number(site.discoveryId || 0) * 1.37 + site.ring * 0.71) % 6.28;
+  const band = site.paletteKey === 'amber_haze' || site.paletteKey === 'copper_dune';
+  c.save();
+  dot(c, sx, sy, r * 1.35, rad(c, sx, sy, r * 0.55, sx, sy, r * 1.35, [[0, p[6]], [1, g0]]));
+  c.translate(sx, sy); c.beginPath(); c.arc(0, 0, r, 0, 6.28); c.clip();
+  c.fillStyle = lin(c, -r * 0.8, -r * 0.75, r * 0.85, r * 0.85, [[0, p[0]], [0.54, p[1]], [1, p[2]]]);
+  c.fillRect(-r, -r, r * 2, r * 2);
+  c.save(); c.rotate((sd % 1.2) - 0.55);
+  for (let i = 0; i < 4; i += 1) {
+    c.globalAlpha = 0.4;
+    if (band) elli(c, Math.sin(sd + i) * r * 0.15, (i * 0.34 - 0.5) * r + Math.sin(time * 0.5 + i + sd) * r * 0.04, r * 1.1, r * 0.16, 0, 0, 6.28, i % 2 ? p[5] : p[4], 1, true);
+    else elli(c, Math.cos(sd + i * 1.6) * r * 0.42, Math.sin(sd + i * 1.6) * r * 0.36, r * (0.44 - i * 0.05), r * 0.28, i, 0, 6.28, i % 2 ? p[5] : p[4], 1, true);
+  }
+  c.restore(); c.globalAlpha = 1; shadeSphere(c, r, p[3], 0.82); c.restore();
 }
+
+function shadeSphere(c, r, rimCol, rimAlpha) {
+  c.fillStyle = rad(c, -r * 0.42, -r * 0.36, r * 0.16, r * 0.24, r * 0.22, r * 1.26, [[0, 'rgba(255,242,212,0.16)'], [0.48, 'rgba(7,20,20,0.06)'], [0.78, 'rgba(7,20,20,0.68)'], [1, 'rgba(4,12,12,0.94)']]);
+  c.fillRect(-r, -r, r * 2, r * 2);
+  c.globalAlpha = rimAlpha; ring(c, 0, 0, r - 0.9, rimCol, Math.max(1.2, r * 0.085), 2.68, 5.65);
+}
+
+function ringHalf(c, r, rx, ry, p, a0, a1, al) {
+  c.globalAlpha = al; const k = p.length - 3;
+  [[1, 0.14, p[k]], [0.84, 0.11, p[k + 1]], [0.69, 0.13, p[k + 2]]].forEach(([sc, w, col]) => elli(c, 0, 0, rx * sc, ry * sc, 0, a0, a1, col, Math.max(2, r * w)));
+}
+
+const g0 = 'rgba(7,20,20,0)';
 
 function pal(key) {
   const m = {

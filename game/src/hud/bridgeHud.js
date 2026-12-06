@@ -1,176 +1,149 @@
-// bridgeHud.js — Diegetic Brushed-Brass Bridge HUD, Surface Telemetry & Hit-Test
+// bridgeHud.js — Top Telemetry Strip, Radio Hail & 4-Column Command Dock
 
 import { RING_CONFIGS } from '../world/sectorAtlas.js';
+import { getWonderById } from '../discoveries/discoveryCatalog.js';
 import { computeHomeCost, getJettisonPreview, getPendingDecisionPreview } from '../mechanics/relayOrHaul.js';
 import { computeRoverReturnCost } from '../expedition/roverExpedition.js';
-import { COUNTS_LINE, decColor, fmtTag } from '../discoveries/findsLog.js';
-import { clamp, fitTxt, inBox, rr, txt } from '../render/drawPrimitives.js';
+import { decColor, fmtTag } from '../discoveries/findsLog.js';
+import { clamp, fitTxt, inBox, rr, seg, txt } from '../render/drawPrimitives.js';
 
-export function renderBridgeHud(ctx, state) {
-  const L = computeBridgeLayout(1024, 640);
-  const sh = state.ship || { fuel: 0, hull: 100, cargoMass: 0, x: 0, y: 0 };
-  const hm = computeHomeCost(state), ring = ringOf(sh);
-  const mult = (RING_CONFIGS[clamp(ring, 1, 8) - 1] || RING_CONFIGS[0]).yieldMultiplier;
+export function renderBridgeHud(c, st) {
+  const L = computeBridgeLayout(), sh = st.ship || { fuel: 0, hull: 100, cargoMass: 0, x: 0, y: 0 };
+  const hm = computeHomeCost(st), ring = ringOf(sh), mult = (RING_CONFIGS[clamp(ring, 1, 8) - 1] || RING_CONFIGS[0]).yieldMultiplier;
+  const site = (st.sites || []).find((s) => s.id === (st.pendingDecisionSiteId || st.lockedSiteId || st.selectedSiteId)) || null;
+  const sl = (st.routeKind || 'slingshot') === 'slingshot', fl = st.lastDecisionFlash;
 
-  ctx.save(); ctx.textBaseline = 'middle';
-  box2(ctx, 14, 10, 226, 56, BR, `RV ALIDADE · RING ${ring} (×${mult.toFixed(1)})`, '#f4de9c', `HULL ${Math.round(sh.hull)}% · CARGO ${Math.round(sh.cargoMass)}t · RELAYS ${(state.relays || []).length}`, '#9fd8cd', 12, 10.5);
+  c.save(); c.textBaseline = 'middle';
+  strip(c, 0, 52, 52);
+  fit(c, `RV ALIDADE · RING ${ring} (×${fx(mult)})`, 16, 17, G, 12, 228);
+  fit(c, `HULL ${round(sh.hull)}% · CARGO ${round(sh.cargoMass)}t · RELAYS ${(st.relays || []).length}`, 16, 37, '#9fd8cd', 10, 228);
+  banner(c, 250, 4, 444, 24, `FUEL ${fx(sh.fuel)}t · HOME ${fx(hm.homeCost)}t`, hm.isShort ? `[SHORT ${fx(hm.deficit)}t]` : `[SAFE +${fx(sh.fuel - hm.homeCost)}t]`, hm.isShort ? '#c83e3b' : '#1c8c6e', `DAY ${min(40, round(st.day || 1))}/40`);
+  fit(c, 'ANCHOR CUTS HOME COST · HAUL ADDS BURN MASS · [X] JETTISON TO LIGHTEN', 472, 38, '#e6c36c', 9.5, 440, 'center');
 
-  const [bx, by, bw, bh] = L.banner, bCol = hm.isShort ? '#C83E3B' : '#1C8C6E';
-  rr(ctx, bx, by, bw, bh, 8, BG, bCol, 2);
-  const tag = hm.isShort ? `[SHORT ${hm.deficit.toFixed(1)}t]` : `[SAFE +${(sh.fuel - hm.homeCost).toFixed(1)}t]`;
-  banner(ctx, bx, by + 3, bw, 30, `FUEL ${sh.fuel.toFixed(1)}t · HOME ${hm.homeCost.toFixed(1)}t`, tag, bCol, `DAY ${Math.min(40, Math.round(state.day || 1))}/40`, 17);
-  fitTxt(ctx, 'ANCHOR CUTS HOME COST · HAUL ADDS BURN MASS · [X] JETTISON TO LIGHTEN', bx + bw * 0.5, by + 43, '#f4de9c', 10, 800, 'center', bw - 20);
-
-  findsPanel(ctx, state, L);
-  if (state.activeHail) hailPanel(ctx, state.activeHail, L);
-  if (state.lastDecisionFlash?.timer > 0) {
-    rr(ctx, bx, 72, bw, 26, 8, CARD, '#f59e0b', 1.4);
-    fitTxt(ctx, `${state.lastDecisionFlash.siteName.toUpperCase()} · ${state.lastDecisionFlash.tag}`, bx + bw * 0.5, 85.5, '#fde68a', 11, 800, 'center', bw - 20);
+  const top = { scan: ['[SPACE] SCAN', T, 1], rover: ['[L] ROVER', G, site], slingshot: [sl ? '[G] SLING' : '[G] DIRECT', sl ? T : '#f59e0b', 1], home: ['[B] HOME', hm.isShort ? '#fb7185' : '#34d399', 1], atlas: ['[TAB] ATLAS', B, 1] };
+  for (const [id, x, y, w, h] of L.topActions) {
+    const [lbl, col, on] = top[id];
+    rr(c, x, y, w, h, 4, DK, on ? col : GR, 1);
+    fit(c, lbl, x + w * 0.5, y + h * 0.5 + 0.5, on ? col : '#64748b', 9.5, w - 6, 'center');
   }
 
-  const site = (state.sites || []).find((s) => s.id === (state.pendingDecisionSiteId || state.lockedSiteId || state.selectedSiteId)) || null;
-  const pv = site && !site.decision ? getPendingDecisionPreview(state, site) : null;
-  const jp = getJettisonPreview(state), bar = L.bottomBar, sl = (state.routeKind || 'slingshot') === 'slingshot';
+  if (st.activeHail) hailPanel(c, st.activeHail, L);
+  if (fl?.timer > 0) { barBox(c, 262, 58, 500, 24, 'rgba(9,24,23,0.9)', '#f59e0b', 3); fit(c, `${up(fl.siteName)} · ${fl.tag}`, 512, 70, '#fde68a', 11, 480, 'center'); }
 
-  for (const [b, t, s, col, on] of [
-    [bar[0], '[1] ANCHOR RELAY', pv ? `-24% HOME · +${pv.relay.reveals} SITES` : site ? `${site.name.toUpperCase()} DECIDED` : 'LOCK SITE', '#5eead4', Boolean(pv)],
-    [bar[1], '[2] HAUL INTACT', pv ? `+${pv.haul.scoreGain} CR (×${pv.haul.multiplier.toFixed(1)}) · +${pv.haul.cargoGain}t` : site ? 'SCAN [SPACE]' : 'NO TARGET', '#fbbf24', Boolean(pv)],
-    [bar[2], '[X] JETTISON', jp ? `-${jp.massDrop}t · -${jp.homeCostCut.toFixed(1)}t` : 'NO CARGO', '#fb923c', Boolean(jp)],
-  ]) {
-    rr(ctx, b[1], b[2], b[3], b[4], 8, on ? CARD : BG, on ? col : 'rgba(148,163,184,0.35)', on ? 1.8 : 1);
-    fitTxt(ctx, t, b[1] + 10, b[2] + 17, on ? col : '#94a3b8', 11.5, 800, 'left', b[3] - 18);
-    fitTxt(ctx, s, b[1] + 10, b[2] + 36, on ? '#f4e4c1' : '#64748b', 10, 700, 'left', b[3] - 18);
-  }
-
-  for (const [b, lbl, col, on] of [
-    [bar[3], '[SPACE] SCAN', '#5eead4', true], [bar[4], '[L] ROVER', '#f4de9c', Boolean(site)],
-    [bar[5], sl ? '[G] SLINGSHOT' : '[G] DIRECT', sl ? '#5eead4' : '#f59e0b', true],
-    [bar[6], '[B] HOME', hm.isShort ? '#fb7185' : '#a7f3d0', true], [bar[7], '[TAB] ATLAS', '#d8b168', true],
-  ]) btn1(ctx, b, lbl, col, on);
-
-  rr(ctx, ...L.footer, 8, BG, 'rgba(216,177,104,0.32)', 1);
-  txt(ctx, COUNTS_LINE, 512, L.footer[1] + 11.5, '#e6c36c', 11, 800, 'center');
-  ctx.restore();
+  strip(c, 510, 130, 510);
+  for (const vx of [252, 504, 762]) seg(c, vx, 518, vx, 630, gd(0.32), 1);
+  drawDockCols(c, st, sh, site, sl, L);
+  c.restore();
 }
 
-export function renderSurfaceHud(ctx, rs) {
+export function renderSurfaceHud(c, rs) {
   if (!rs?.rover) return;
-  const L = computeBridgeLayout(1024, 640), rv = rs.rover;
-  const pct = clamp(Math.round((rv.charge / Math.max(1, rv.maxCharge)) * 100), 0, 100);
-  const ret = computeRoverReturnCost(rs), warn = ret.isShort && !rs.nearLander;
-  const pTag = rs.nearLander ? '[CHARGING]' : warn ? '[SHORT]' : `[SAFE +${Math.max(0, pct - Math.round(ret.returnCostPct))}%]`;
-  const col = rs.collected || { fuelTonnes: 0, mineralCount: 0, coreCount: 0, totalScore: 0 };
-
-  ctx.save(); ctx.textBaseline = 'middle';
-  box2(ctx, 14, 12, 295, 50, BR, `${rs.siteName.toUpperCase()} · ${rs.biome?.name.toUpperCase() || 'SURFACE'}`, '#f4de9c', `HAZARD: ${rs.hazard?.name || 'Clear'} (SEV ${rs.hazard?.severity || 1})`, '#fda4af', 11, 11);
-
-  rr(ctx, 317, 12, 441, 50, 8, BG, warn ? '#C83E3B' : '#1C8C6E', 2);
-  banner(ctx, 317, 12, 441, 50, `ROVER CHARGE ${pct}% · RETURN TO LANDER ${Math.round(ret.returnCostPct)}%`, pTag, rs.nearLander ? '#0F766E' : warn ? '#C83E3B' : '#1C8C6E', '', 14);
-
-  box2(ctx, 766, 12, 244, 50, 'rgba(94,234,212,0.55)', `EXTRACTED +${col.fuelTonnes}t FUEL · +${col.totalScore} CR`, '#5eead4', `MINERALS ${col.mineralCount} · CORES ${col.coreCount}`, '#f4e4c1', 11, 11);
-
-  rr(ctx, 14, 554, 752, 50, 8, BG, BR);
-  txt(ctx, 'A / D DRIVE   ·   W HOP   ·   SPACE THERMAL DRILL   ·   RETURN TO LANDER TO RECHARGE', 390, 579, '#f4e4c1', 12, 800, 'center');
-  btn1(ctx, L.surfaceReturnBtn, '[L] RETURN TO ORBIT', '#fbbf24', true);
-  ctx.restore();
+  const L = computeBridgeLayout(), rv = rs.rover, pct = clamp(round((rv.charge / max(1, rv.maxCharge)) * 100), 0, 100);
+  const ret = computeRoverReturnCost(rs), warn = ret.isShort && !rs.nearLander, col = rs.collected || { fuelTonnes: 0, mineralCount: 0, coreCount: 0, totalScore: 0 };
+  c.save(); c.textBaseline = 'middle';
+  strip(c, 0, 56, 56);
+  fit(c, `${up(rs.siteName)} · ${up(rs.biome?.name || 'SURFACE')}`, 16, 18, G, 11.5, 280);
+  fit(c, `HAZARD: ${rs.hazard?.name || 'Clear'} (SEV ${rs.hazard?.severity || 1})`, 16, 38, '#fda4af', 10.5, 280);
+  fit(c, `EXTRACTED +${col.fuelTonnes}t FUEL · +${col.totalScore} CR`, 1008, 18, T, 11.5, 260, 'right');
+  fit(c, `MINERALS ${col.mineralCount} · CORES ${col.coreCount}`, 1008, 38, IV, 10.5, 260, 'right');
+  banner(c, 306, 8, 424, 40, `ROVER CHARGE ${pct}% · RETURN ${round(ret.returnCostPct)}%`, rs.nearLander ? '[CHARGING]' : warn ? '[SHORT]' : `[SAFE +${max(0, pct - round(ret.returnCostPct))}%]`, rs.nearLander ? '#0F766E' : warn ? '#C83E3B' : '#1C8C6E', '', 13.5);
+  strip(c, 582, 58, 582);
+  txt(c, 'A / D DRIVE   ·   W HOP   ·   SPACE THERMAL DRILL   ·   RETURN TO LANDER TO RECHARGE', 392, 611, IV, 11.5, 800, 'center');
+  const [, rx, ry, rw, rh] = L.surfaceReturnBtn;
+  rr(c, rx, ry, rw, rh, 5, 'rgba(12,31,30,0.95)', A, 1.3);
+  fit(c, '[L] RETURN TO ORBIT', rx + rw * 0.5, ry + rh * 0.5 + 0.5, A, 11, rw - 12, 'center');
+  c.restore();
 }
 
-export function hitTestBridgeHud(x, y, state, w = 1024, h = 640) {
-  if (state?.mode === 'DISCOVERY_MODAL' || state?.mode === 'DEBRIEF_ATLAS') return null;
+export function hitTestBridgeHud(x, y, st, w = 1024, h = 640) {
+  if (st?.mode === 'DISCOVERY_MODAL' || st?.mode === 'DEBRIEF_ATLAS') return null;
   const L = computeBridgeLayout(w, h);
-  if (state?.mode === 'SURFACE_ROVER') return inBox(x, y, L.surfaceReturnBtn.slice(1)) ? 'return_orbit' : null;
-  if (state?.activeHail) {
+  if (st?.mode === 'SURFACE_ROVER') return inBox(x, y, L.surfaceReturnBtn.slice(1)) ? 'return_orbit' : null;
+  if (st?.activeHail) {
     if (inBox(x, y, L.hailTradeRow)) return 'hail_trade';
     if (inBox(x, y, L.hailRefuseRow)) return 'hail_refuse';
   }
-  for (const b of L.bottomBar) if (inBox(x, y, b.slice(1))) return b[0];
+  for (const b of [...L.topActions, ...L.choiceRows]) if (inBox(x, y, b.slice(1))) return b[0];
   return null;
 }
 
 export function computeBridgeLayout(w = 1024, h = 640) {
-  const by = h - 88;
+  const dy = h - 106;
   return {
-    banner: [248, 10, w - 516, 56], rightPanel: [w - 258, 10, 244, h - 110],
-    hailCard: [14, 432, 306, 108], hailTradeRow: [22, 461, 290, 32], hailRefuseRow: [22, 499, 290, 32],
-    bottomBar: [
-      ['relay', 14, by, 170, 50], ['haul', 190, by, 170, 50], ['jettison', 366, by, 146, 50], ['scan', 518, by, 104, 50],
-      ['rover', 628, by, 88, 50], ['slingshot', 722, by, 118, 50], ['home', 846, by, 78, 50], ['atlas', 930, by, 80, 50],
-    ],
-    surfaceReturnBtn: ['return_orbit', w - 246, h - 86, 232, 50], footer: [14, h - 30, w - 28, 22],
+    topActions: [['scan', w - 322, 10, 72, 32], ['rover', w - 247, 10, 56, 32], ['slingshot', w - 188, 10, 60, 32], ['home', w - 125, 10, 53, 32], ['atlas', w - 69, 10, 57, 32]],
+    choiceRows: [['relay', 514, dy, 240, 28], ['haul', 514, dy + 32, 240, 28], ['jettison', 514, dy + 64, 240, 28]],
+    hailCard: [16, 422, 326, 78], hailTradeRow: [24, 446, 312, 22], hailRefuseRow: [24, 472, 312, 22],
+    surfaceReturnBtn: ['return_orbit', w - 236, h - 49, 220, 38],
   };
 }
 
-const BG = 'rgba(7,20,20,0.92)';
-const BR = 'rgba(216,177,104,0.6)';
-const CARD = 'rgba(12,31,30,0.94)';
+const { abs, hypot, max, min, round } = Math, gd = (a) => `rgba(216,177,104,${a})`;
+const B = '#d8b168', G = '#f4de9c', T = '#5eead4', A = '#fbbf24', IV = '#f4e4c1', DK = 'rgba(10,25,24,0.88)', GR = 'rgba(148,163,184,0.32)', up = (s) => String(s || '').toUpperCase(), fx = (v) => v.toFixed(1);
+function fit(c, s, x, y, col, sz, mw, al = 'left') { fitTxt(c, s, x, y, col, sz, 800, al, mw); }
+function strip(c, y, h, ry) { c.fillStyle = 'rgba(6,16,16,0.92)'; c.fillRect(0, y, 1024, h); seg(c, 0, ry, 1024, ry, gd(0.52), 1); }
+function barBox(c, x, y, w, h, bg, acc, lw) { c.fillStyle = bg; c.fillRect(x, y, w, h); c.fillStyle = acc; c.fillRect(x, y, lw, h); }
 
-function banner(ctx, bx, by, bw, bh, leftStr, pillTag, pillCol, rightStr, basePx) {
-  let px = basePx;
-  const mw = (s) => ctx.measureText(s).width;
-  while (px > 12) {
-    ctx.font = `800 ${px}px sans-serif`;
-    if (mw(leftStr) + mw(pillTag) + 30 + (rightStr ? mw(rightStr) + 24 : 0) <= bw - 20) break;
-    px -= 0.5;
-  }
-  ctx.font = `800 ${px}px sans-serif`;
-  const lw = mw(leftStr), pw = mw(pillTag) + 14, rw = rightStr ? mw(` · ${rightStr}`) : 0;
-  let cx = bx + (bw - (lw + 8 + pw + rw)) * 0.5;
-  const cy = by + bh * 0.5;
-  txt(ctx, leftStr, cx, cy, '#F7EFD8', px, 800); cx += lw + 8;
-  rr(ctx, cx, cy - 11, pw, 22, 5, pillCol);
-  txt(ctx, pillTag, cx + pw * 0.5, cy + 0.5, '#F7EFD8', px, 800, 'center');
-  if (rightStr) txt(ctx, ` · ${rightStr}`, cx + pw + 2, cy, '#F7EFD8', px, 800);
-}
+function drawDockCols(c, st, sh, site, sl, L) {
+  const w = (site?.wonderId != null ? getWonderById(site.wonderId) : null) || getWonderById(0), stg = st.wonderStages?.[String(w.id)] || [], done = stg.length;
+  const nextR = String(w.ringTier || '1-4-7').split('-').map(Number).find((r) => !stg.includes(r)) || min(8, (st.maxRingReached || 4) + 1);
+  const mult = (RING_CONFIGS[clamp(nextR, 1, 8) - 1] || RING_CONFIGS[0]).yieldMultiplier;
+  txt(c, 'WONDER TRAIL', 16, 523, B, 10, 800);
+  fit(c, `${up(w.name.replace(/^The\s+/i, ''))} · STAGE ${min(3, done || 1)}/3`, 16, 543, IV, 11.5, 228);
+  fit(c, done >= 3 ? `COMPLETED · +${w.bonusScore} CR` : `${max(1, 3 - done)} MORE OPENS RING ${nextR} ×${fx(mult)}`, 16, 563, T, 10.5, 228);
+  for (let i = 0; i < 3; i += 1) rr(c, 16 + i * 76, 581, 70, 7, 3, i < done ? A : i < Math.max(1, done) ? T : 'rgba(255,255,255,0.12)');
+  fit(c, '144 SITES · 96 FINDS · 12 WONDERS', 16, 615, '#e6c36c', 9.5, 228);
 
-function findsPanel(ctx, state, L) {
-  const [rx, ry, rw, rh] = L.rightPanel, entries = state.findsLog?.entries || [];
-  rr(ctx, rx, ry, rw, rh, 8, BG, BR, 1.4);
-  txt(ctx, 'LOG OF FINDS', rx + 14, 28, '#f4de9c', 13);
-  txt(ctx, `${entries.length} LOGGED`, rx + rw - 14, 28, '#5eead4', 11, 700, 'right');
+  const { direct: dr, slingshot: sg } = st.activeTrajectories || {}, dist = site ? round(hypot(site.x - sh.x, site.y - sh.y)) : 0;
+  txt(c, `THIS ROUTE · ${up(site?.name || 'TARGET')}`, 262, 523, B, 10, 800);
+  fit(c, `DIRECT: ${dr ? `${dr.fuelCost}t · ${dr.daysCost}d` : '—'}`, 262, 544, sl ? '#94a3b8' : '#f59e0b', 11, 234);
+  fit(c, `SLINGSHOT: ${sg ? `${sg.fuelCost}t · ${sg.daysCost}d` : '—'}`, 262, 564, sl ? T : '#94a3b8', 11, 234);
+  fit(c, `HAZARD: ${st.activeHazard?.name || 'Clear'} · ${dist}u OFF`, 262, 591, '#fda4af', 10.5, 234);
+  fit(c, `MODULES ${(st.equippedModuleIds || []).length}/24 · ${round(st.haulCredits || 0)} CR`, 262, 615, '#9fd8cd', 10, 234);
 
-  entries.slice(0, 5).forEach((e, i) => {
-    const cy = 48 + i * 76, acc = decColor(e.decision);
-    rr(ctx, rx + 10, cy, 224, 74, 8, CARD, acc, 1.1);
-    fitTxt(ctx, e.archetypeName, rx + 19, cy + 15, '#f4e4c1', 11, 800, 'left', 206);
-    fitTxt(ctx, `${e.siteName} · R${e.ring} · DAY ${e.day}`, rx + 19, cy + 34, '#cbd5e1', 10, 700, 'left', 206);
-    fitTxt(ctx, fmtTag(e), rx + 19, cy + 56, acc, 10.5, 800, 'left', 142);
-    txt(ctx, `+${e.score} PTS`, rx + 224, cy + 56, '#94a3b8', 9.5, 700, 'right');
+  const pv = site && !site.decision ? getPendingDecisionPreview(st, site) : null, jp = getJettisonPreview(st);
+  txt(c, 'PAST THE LINE · THE CHOICE', 514, 523, B, 10, 800);
+  [
+    [L.choiceRows[0], '[1] ANCHOR RELAY', pv ? `-24% HOME · +${pv.relay.reveals}` : site ? 'DECIDED' : 'LOCK SITE', T, pv],
+    [L.choiceRows[1], '[2] HAUL INTACT', pv ? `+${pv.haul.scoreGain} CR · +${pv.haul.cargoGain}t` : 'SCAN [SPACE]', A, pv],
+    [L.choiceRows[2], '[X] JETTISON', jp ? `-${jp.massDrop}t → -${fx(jp.homeCostCut)}t` : 'NO CARGO', '#fb923c', jp],
+  ].forEach(([[, x, y, w0, h], lbl, sub, col, on]) => {
+    rr(c, x, y, w0, h, 4, on ? DK : 'rgba(8,20,20,0.65)', on ? col : GR, 1);
+    fit(c, lbl, x + 7, y + 14.5, on ? col : '#64748b', 10, 112); fit(c, sub, x + w0 - 7, y + 14.5, on ? IV : '#64748b', 9.5, 108, 'right');
   });
 
-  rr(ctx, rx + 10, 434, 224, 96, 8, CARD, 'rgba(216,177,104,0.35)', 1);
-  [
-    [`HAZARD: ${state.activeHazard?.name || 'Tidal Eddy Current'}`, '#fda4af', 10.5, 800],
-    [`MODULES: ${(state.equippedModuleIds || []).length}/24 EQUIPPED`, '#9fd8cd', 10, 700],
-    [`CREDITS: ${Math.round(state.haulCredits || 0)} CR`, '#fde68a', 10, 700],
-    ['CLICK PLANET TO LOCK / BURN', '#cbd5e1', 10, 700],
-  ].forEach(([s, c, sz, w], i) => fitTxt(ctx, s, rx + 19, 454 + i * 20, c, sz, w, 'left', 206));
+  const entries = st.findsLog?.entries || [];
+  txt(c, 'LOG OF FINDS', 772, 523, B, 10, 800); txt(c, `${entries.length} LOGGED`, 1012, 523, T, 10, 800, 'right');
+  entries.slice(0, 5).forEach((e, i) => {
+    const ry = 543 + i * 19, tg = fmtTag(e);
+    fit(c, tg, 1012, ry, decColor(e.decision), 9.5, 118, 'right');
+    fit(c, e.archetypeName, 772, ry, IV, 10, min(138, 230 - min(118, c.measureText(tg).width)));
+    if (i < 4) seg(c, 772, ry + 9.5, 1012, ry + 9.5, gd(0.12), 1);
+  });
 }
 
-function hailPanel(ctx, hail, L) {
+function hailPanel(c, hail, L) {
   const [hx, hy, hw, hh] = L.hailCard;
-  rr(ctx, hx, hy, hw, hh, 8, BG, '#fbbf24', 1.6);
-  fitTxt(ctx, `RADIO HAIL · ${hail.vesselName.toUpperCase()}`, hx + 12, hy + 16, '#fde68a', 11, 800, 'left', hw - 24);
-  for (const [r, bg, br, fg, label] of [
-    [L.hailTradeRow, CARD, '#5eead4', '#a7f3d0', `[T] TRADE SPECIMEN → +${hail.fuelOffer}t FUEL · -${hail.cargoCost}t CARGO`],
-    [L.hailRefuseRow, 'rgba(34,16,20,0.95)', '#fb7185', '#fecdd3', `[F] REFUSE → RIVAL CLAIMS ${hail.rivalTargetName.toUpperCase()}`],
-  ]) {
-    rr(ctx, ...r, 6, bg, br, 1.2);
-    fitTxt(ctx, label, r[0] + 10, r[1] + 16, fg, 10, 800, 'left', r[2] - 20);
-  }
+  barBox(c, hx, hy, hw, hh, 'rgba(6,17,17,0.88)', A, 3);
+  c.strokeStyle = gd(0.32); c.lineWidth = 1; c.strokeRect(hx, hy, hw, hh);
+  fit(c, `RADIO HAIL · ${up(hail.vesselName)}`, hx + 10, hy + 13, '#fde68a', 10.5, hw - 18);
+  for (const [r, br, fg, label] of [
+    [L.hailTradeRow, T, '#a7f3d0', `[T] TRADE SPECIMEN → +${hail.fuelOffer}t FUEL · -${hail.cargoCost}t CARGO`],
+    [L.hailRefuseRow, '#fb7185', '#fecdd3', `[F] REFUSE → RIVAL CLAIMS ${up(hail.rivalTargetName)}`],
+  ]) { barBox(c, r[0], r[1], r[2], r[3], DK, br, 2.5); fit(c, label, r[0] + 9, r[1] + 11.5, fg, 9.5, r[2] - 14); }
 }
 
-function box2(ctx, x, y, w, h, br, t1, c1, t2, c2, s1, s2) {
-  rr(ctx, x, y, w, h, 8, BG, br);
-  fitTxt(ctx, t1, x + 10, y + h * 0.34, c1, s1, 800, 'left', w - 20);
-  fitTxt(ctx, t2, x + 10, y + h * 0.7, c2, s2, 700, 'left', w - 20);
-}
-
-function btn1(ctx, [, x, y, w, h], label, acc, on) {
-  rr(ctx, x, y, w, h, 8, on ? CARD : BG, acc, 1.3);
-  fitTxt(ctx, label, x + w * 0.5, y + h * 0.5 + 0.5, on ? acc : '#64748b', 11, 800, 'center', w - 10);
+function banner(c, bx, by, bw, bh, left, tag, pillCol, right, basePx = 14.5) {
+  let px = basePx; const mw = (s) => c.measureText(s).width, FG = '#F7EFD8';
+  while (px > 10.5) { c.font = `800 ${px}px sans-serif`; if (mw(left) + mw(tag) + 26 + (right ? mw(` · ${right}`) : 0) <= bw - 8) break; px -= 0.5; }
+  c.font = `800 ${px}px sans-serif`;
+  const lw = mw(left), pw = mw(tag) + 12, rw = right ? mw(` · ${right}`) : 0;
+  let cx = bx + (bw - (lw + 6 + pw + rw)) * 0.5; const cy = by + bh * 0.5;
+  txt(c, left, cx, cy, FG, px, 800); cx += lw + 6;
+  rr(c, cx, cy - 10, pw, 20, 4, pillCol); txt(c, tag, cx + pw * 0.5, cy + 0.5, FG, px, 800, 'center');
+  if (right) txt(c, ` · ${right}`, cx + pw + 2, cy, FG, px, 800);
 }
 
 function ringOf(ship) {
-  const r = Math.hypot(ship.x || 0, ship.y || 0);
-  return RING_CONFIGS.reduce((a, b) => (Math.abs(b.orbitalRadius - r) < Math.abs(a.orbitalRadius - r) ? b : a)).ring;
+  const r = hypot(ship.x || 0, ship.y || 0);
+  return RING_CONFIGS.reduce((a, b) => (abs(b.orbitalRadius - r) < abs(a.orbitalRadius - r) ? b : a)).ring;
 }

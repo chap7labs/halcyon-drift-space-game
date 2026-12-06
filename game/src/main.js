@@ -28,7 +28,6 @@ export function createExpeditionState() {
 
   rSeed.relayed = rSeed.scanned = rSeed.revealed = true; rSeed.decision = 'relay';
   recordFindDecision(findsLog, rSeed, getDiscoveryArchetype(rSeed.discoveryId), 'RELAY_SIGNAL', '-24% HOME · +3 R2 SITES', 2);
-
   hSeed.hauled = hSeed.scanned = hSeed.revealed = true; hSeed.decision = 'haul';
   const hA = getDiscoveryArchetype(hSeed.discoveryId);
   recordFindDecision(findsLog, hSeed, hA, 'HAUL_SAMPLE', hA.nextMoveTag || '+14t FUEL', 4);
@@ -46,7 +45,7 @@ export function createExpeditionState() {
     openWonderModal: false, suppressAutoModal: true, returnedHome: false, roverState: null,
     cargoHold: [{ siteId: hSeed.id, siteName: hSeed.name, mass: 2, credits: 160 }], activeHail: null,
     activeHazard: evaluateHazardAtSite(vesp, 'space'), defaultBiomeName: getSurfaceBiome(vesp.biomeId).name,
-    camera: { x: (ship.x + vesp.x) * 0.5, y: (ship.y + vesp.y) * 0.5, zoom: 1.02, centerX: 376, centerY: 312 }, input: null,
+    camera: { x: (ship.x + vesp.x) * 0.5, y: (ship.y + vesp.y) * 0.5, zoom: 1.02, centerX: 512, centerY: 282 }, input: null,
   };
   resolveScanLock(st, vesp);
   st.suppressAutoModal = st.openWonderModal = false;
@@ -79,8 +78,7 @@ function boot() {
   });
 
   cv.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    st.camera.zoom = clamp(+(st.camera.zoom + (e.deltaY > 0 ? -0.1 : 0.1)).toFixed(2), 0.45, 1.65);
+    e.preventDefault(); st.camera.zoom = clamp(+(st.camera.zoom + (e.deltaY > 0 ? -0.1 : 0.1)).toFixed(2), 0.45, 1.65);
   }, { passive: false });
 
   let last = 0;
@@ -146,8 +144,7 @@ function step(st, dt, aud) {
     const t = byId(st, st.selectedSiteId), k = Math.min(1, dt * 4.5);
     st.camera.x += ((t ? st.ship.x * 0.62 + t.x * 0.38 : st.ship.x) - st.camera.x) * k;
     st.camera.y += ((t ? st.ship.y * 0.62 + t.y * 0.38 : st.ship.y) - st.camera.y) * k;
-    routes(st);
-    if (st.day >= st.maxDays) st.mode = 'DEBRIEF_ATLAS';
+    routes(st); if (st.day >= st.maxDays) st.mode = 'DEBRIEF_ATLAS';
   } else if (st.mode === 'SURFACE_ROVER' && st.roverState) {
     stepRoverExpedition(st.roverState, st.input || {}, dt);
     if (st.roverState.drillActive) playDrillHum(aud);
@@ -168,7 +165,7 @@ function routes(st) { const t = byId(st, st.hoveredSiteId || st.lockedSiteId || 
 function byId(st, id) { return (st.sites || []).find((s) => s.id === id) || null; }
 
 function pick(st, mx, my) {
-  if (mx > 756 || my < 60 || my > 546) return null;
+  if (mx < 0 || mx > 1024 || my < 54 || my > 508) return null;
   const c = st.camera, wx = (mx - c.centerX) / c.zoom + c.x, wy = (my - c.centerY) / c.zoom + c.y;
   let best = null, bestD = Infinity;
   for (const s of st.sites || []) { const d = Math.hypot(s.x - wx, s.y - wy); if (d <= Math.max(22, (s.visualRadius || 16) * 1.15) && d < bestD) { bestD = d; best = s; } }

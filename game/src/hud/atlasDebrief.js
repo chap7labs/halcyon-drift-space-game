@@ -1,125 +1,121 @@
-// atlasDebrief.js — Cartographer's Atlas & Expedition Summary Debrief
+// atlasDebrief.js — Illuminated Cartographer's Parchment Atlas & 12-Wonder Gallery
 
 import { RING_CONFIGS } from '../world/sectorAtlas.js';
-import { COUNTS_LINE, computeExpeditionRank, decColor, fmtTag } from '../discoveries/findsLog.js';
-import { clamp, dot, fitTxt, inBox, rad, ring, rr, seg, txt } from '../render/drawPrimitives.js';
+import { WONDERS_CATALOG } from '../discoveries/discoveryCatalog.js';
+import { COUNTS_LINE, computeExpeditionRank, fmtTag } from '../discoveries/findsLog.js';
+import { dot, elli, fitTxt, inBox, poly, rad, ring, rr, seg, txt } from '../render/drawPrimitives.js';
 
-export function renderDebriefAtlas(ctx, state, time = 0) {
-  const L = computeDebriefLayout(1024, 640);
-  const rank = computeExpeditionRank({ ...state, fuel: state.ship?.fuel || 0 });
-  const cov = rank.coverage;
+export function renderDebriefAtlas(c, st, time = 0) {
+  const L = computeDebriefLayout(1024, 640), rank = computeExpeditionRank({ ...st, fuel: st.ship?.fuel || 0 }), cov = rank.coverage;
+  const seal = rank.totalScore >= 7000 || cov.wonders.discovered >= 4 ? 'S' : rank.totalScore >= 4500 ? 'A' : rank.totalScore >= 2500 ? 'B' : 'C';
+  const INK = '#142322', BR = '#9a7230', TEAL = '#0f766e', OCH = '#b45309';
 
-  ctx.save();
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = rad(ctx, 512, 300, 40, 512, 320, 740, [[0, '#0f2725'], [1, '#061111']]);
-  ctx.fillRect(0, 0, 1024, 640);
-  txt(ctx, 'AMBER REACH · CARTOGRAPHER DEBRIEF & SECTOR ATLAS', 42, 34, '#5eead4', 12);
-  rr(ctx, ...L.leftCard, 10, 'rgba(9,25,24,0.94)', '#d8b168', 1.4);
-  txt(ctx, rank.tier, 52, 80, '#fbbf24', 13);
-  txt(ctx, `${rank.totalScore.toLocaleString()} PTS`, 52, 124, '#f4e4c1', 42);
-  txt(ctx, `${rank.returnedHome ? 'RETURNED TO AMBER BEACON' : 'EXPEDITION IN PROGRESS'} · RING ${rank.maxRingReached} · DAY ${Math.round(state.day || 1)}/40`, 52, 160, rank.returnedHome ? '#5eead4' : '#fda4af', 11, 700);
+  c.save(); c.textBaseline = 'middle';
+  c.fillStyle = rad(c, 512, 300, 60, 512, 320, 760, [[0, '#f3ead8'], [1, '#e4d7bc']]); c.fillRect(0, 0, 1024, 640);
+  rr(c, 14, 12, 996, 616, 8, null, BR, 2); rr(c, 20, 18, 984, 604, 5, null, brA(0.45), 1);
 
-  const dc = state.findsLog?.decisionsCount || {};
-  bar(ctx, 52, 190, 396, 'RELAYS ANCHORED', dc.RELAY_SIGNAL || (state.relays || []).length, 12, '#5eead4');
-  bar(ctx, 52, 238, 396, 'SPECIMENS HAULED', dc.HAUL_SAMPLE || 0, 12, '#fbbf24');
-  bar(ctx, 52, 286, 396, 'WONDERS COMPLETED', cov.wonders.discovered, 12, '#f4de9c');
+  for (const [s, x, y, col, sz, al] of [
+    ['THE AMBER ATLAS', 36, 40, INK, 26, 'left'],
+    [`${rank.returnedHome ? 'RETURNED TO AMBER BEACON' : 'EXPEDITION IN PROGRESS'} · RING ${rank.maxRingReached} · DAY ${Math.round(st.day || 1)}/40`, 36, 65, rank.returnedHome ? TEAL : '#b91c1c', 11, 'left'],
+    [`${rank.totalScore.toLocaleString()} PTS [${seal}]`, 988, 39, INK, 28, 'right'], [rank.tier, 988, 65, OCH, 11.5, 'right'],
+  ]) txt(c, s, x, y, col, sz, 900, al);
 
-  txt(ctx, 'EXPEDITION HIGHLIGHTS', 52, 342, '#d8b168', 12);
-  pickHighlights(state.findsLog?.entries || []).forEach((e, i) => {
-    const ry = 370 + i * 27;
-    fitTxt(ctx, `• ${e.siteName}: ${e.archetypeName}`, 52, ry, '#f4e4c1', 11, 700, 'left', 240);
-    fitTxt(ctx, fmtTag(e), 450, ry, decColor(e.decision), 11, 800, 'right', 150);
+  seg(c, 36, 79, 988, 79, brA(0.55), 1); txt(c, COUNTS_LINE, 512, 91, INK, 11, 800, 'center'); seg(c, 36, 103, 988, 103, brA(0.55), 1);
+  dot(c, 236, 238, 114, '#0a2220'); ring(c, 236, 238, 114, BR, 2.4); ring(c, 236, 238, 118, brA(0.4), 1);
+  miniAtlas(c, st, 236, 238, 106, time); drawAtlasLegend(c, 236, 368);
+
+  seg(c, 36, 384, 438, 384, brA(0.45), 1); txt(c, 'EXPEDITION HIGHLIGHTS', 36, 400, OCH, 11.5, 900);
+  pickHighlights(st.findsLog?.entries || []).forEach((e, i) => {
+    const ry = 422 + i * 24;
+    fitTxt(c, `• ${e.siteName}: ${e.archetypeName}`, 36, ry, INK, 10.5, 700, 'left', 252);
+    fitTxt(c, fmtTag(e), 438, ry, e.decision === 'RELAY_SIGNAL' || e.decision === 'RADIO_TRADE' ? TEAL : OCH, 10.5, 800, 'right', 146);
   });
 
-  for (const [bx, label, col] of [[L.restartBtn, '[R] NEW EXPEDITION', '#5eead4'], [L.resumeBtn, '[TAB / ESC] ORBIT', '#fbbf24']]) {
-    rr(ctx, ...bx, 10, 'rgba(13,38,36,0.96)', col, 1.8);
-    txt(ctx, label, bx[0] + bx[2] * 0.5, bx[1] + 24.5, col, 13, 800, 'center');
+  for (const [bx, label, bg, fg] of [[L.restartBtn, '[R] NEW EXPEDITION', INK, '#f3ead8'], [L.resumeBtn, '[TAB / ESC] ORBIT', '#e8dcc2', INK]]) {
+    rr(c, ...bx, 6, bg, BR, 1.6); txt(c, label, bx[0] + bx[2] * 0.5, bx[1] + 21.5, fg, 11.5, 800, 'center');
   }
 
-  rr(ctx, ...L.rightCard, 10, 'rgba(9,25,24,0.94)', 'rgba(94,234,212,0.55)', 1.4);
-  miniAtlas(ctx, state, 740, 206, 134, time);
-  drawAtlasLegend(ctx, 740, 368);
-
-  [
-    ['144 SITES', `${cov.sites.discovered}/144`, '#f4de9c'], ['96 FINDS', `${cov.archetypes.discovered}/96`, '#5eead4'],
-    ['48 SURFACES', `${cov.biomes.discovered}/48`, '#fbbf24'], ['24 MODULES', `${cov.modules.discovered}/24`, '#93c5fd'],
-    ['24 HAZARDS', `${cov.hazards.discovered}/24`, '#fda4af'], ['12 WONDERS', `${cov.wonders.discovered}/12`, '#fde68a'],
-  ].forEach(([sub, cnt, col], idx) => {
-    const tx = 508 + (idx % 3) * 158, ty = 406 + Math.floor(idx / 3) * 84;
-    rr(ctx, tx, ty, 148, 72, 10, 'rgba(13,35,34,0.96)', col, 1.5);
-    txt(ctx, sub, tx + 12, ty + 20, col, 11.5, 900);
-    txt(ctx, cnt, tx + 12, ty + 48, '#fbf2dc', 24, 900);
+  seg(c, 448, 112, 448, 608, brA(0.45), 1);
+  txt(c, `12-WONDER ILLUSTRATED GALLERY (${cov.wonders.discovered}/12 OPENED)`, 462, 120, INK, 11.5, 900);
+  WONDERS_CATALOG.slice(0, 12).forEach((w, idx) => {
+    const tx = 462 + (idx % 4) * 133, ty = 136 + Math.floor(idx / 4) * 98;
+    const stages = (st.wonderStages?.[String(w.id)] || st.findsLog?.wonderProgress?.[String(w.id)] || []).length;
+    const open = (st.completedWonderIds || []).includes(w.id) || stages >= 3;
+    rr(c, tx, ty, 126, 90, 6, open ? '#0e2927' : brA(0.09), open ? '#d8b168' : 'rgba(120,99,70,0.55)', open ? 1.6 : 1);
+    drawWonderIcon(c, w.id, tx + 63, ty + 34, 22, open, stages > 0);
+    fitTxt(c, w.name.replace(/^The\s+/i, '').toUpperCase(), tx + 63, ty + 67, open ? '#f4e4c1' : INK, 9.5, 800, 'center', 116, 7.5);
+    fitTxt(c, open ? 'OPENED · +BONUS' : `STAGE ${stages}/3 · R${w.ringTier}`, tx + 63, ty + 80, open ? '#5eead4' : '#786346', 8.5, 800, 'center', 116, 7.5);
   });
-  txt(ctx, COUNTS_LINE, 512, 612, '#e6c36c', 11, 800, 'center');
-  ctx.restore();
+
+  [['144 SITES', `${cov.sites.discovered}/144`, TEAL], ['96 FINDS', `${cov.archetypes.discovered}/96`, OCH], ['48 SURFACES', `${cov.biomes.discovered}/48`, TEAL],
+   ['24 MODULES', `${cov.modules.discovered}/24`, '#1d4ed8'], ['24 HAZARDS', `${cov.hazards.discovered}/24`, '#be123c'], ['12 WONDERS', `${cov.wonders.discovered}/12`, OCH]]
+    .forEach(([sub, cnt, col], idx) => {
+      const tx = 462 + (idx % 3) * 177, ty = 446 + Math.floor(idx / 3) * 80;
+      rr(c, tx, ty, 170, 72, 6, 'rgba(255,252,244,0.65)', brA(0.55), 1.2);
+      c.fillStyle = col; c.fillRect(tx, ty, 4, 72); txt(c, sub, tx + 14, ty + 20, col, 11, 900); txt(c, cnt, tx + 14, ty + 48, INK, 22, 900);
+    });
+  c.restore();
 }
 
 export function hitTestDebriefAtlas(x, y, w = 1024, h = 640) {
   const L = computeDebriefLayout(w, h);
-  if (inBox(x, y, L.restartBtn)) return 'restart';
-  if (inBox(x, y, L.resumeBtn)) return 'resume';
-  return null;
+  return inBox(x, y, L.restartBtn) ? 'restart' : inBox(x, y, L.resumeBtn) ? 'resume' : null;
 }
 
 export function computeDebriefLayout(w = 1024, h = 640) {
-  const by = h - 122;
-  return { leftCard: [32, 54, 438, h - 108], rightCard: [488, 54, w - 520, h - 108], restartBtn: [46, by, 230, 48], resumeBtn: [292, by, 162, 48] };
+  return { restartBtn: [36, h - 82, 220, 42], resumeBtn: [268, h - 82, 170, 42] };
+}
+
+const brA = (a) => `rgba(154,114,48,${a})`;
+
+function drawWonderIcon(c, id, cx, cy, r, open, partial) {
+  const p = open ? '#fbbf24' : partial ? '#0f766e' : '#786346', s = open ? '#5eead4' : '#786346', k = id % 6;
+  c.save(); c.translate(cx, cy);
+  if (open) dot(c, 0, 0, r * 0.95, rad(c, 0, 0, 2, 0, 0, r * 0.95, [[0, 'rgba(94,234,212,0.28)'], [1, 'rgba(14,41,39,0)']]));
+  if (k < 2) { ring(c, 0, 0, r * 0.78, p, 1.5); elli(c, 0, 0, r * 0.78, r * (k ? 0.48 : 0.3), k ? -0.3 : 0.4, 0, 6.28, s, 1.2); dot(c, 0, 0, 3.5, p); }
+  else if (k < 4) { seg(c, 0, -r * 0.85, 0, r * 0.65, p, 1.5); c.fillStyle = s; poly(c, [[0, k === 2 ? -r * 0.3 : r * 0.25], [r * 0.36, r * 0.58], [0, r * 0.86], [-r * 0.36, r * 0.58]], true); }
+  else { ring(c, 0, 3, r * 0.72, p, 1.6, Math.PI, 6.28); seg(c, -r * 0.7, 3, -r * 0.7, r * 0.72, s, 1.5); seg(c, r * 0.7, 3, r * 0.7, r * 0.72, s, 1.5); }
+  c.restore();
 }
 
 function pickHighlights(entries) {
   const out = [], seen = new Set();
   for (const e of entries) {
-    const sum = e ? fmtTag(e) : '';
-    if (!sum || sum.includes('+0t FUEL · +0 CR')) continue;
-    const k = `${e.siteId || e.siteName}:${e.decision}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(e);
-    if (out.length >= 5) break;
+    const sum = e ? fmtTag(e) : '', k = `${e.siteId || e.siteName}:${e.decision}`;
+    if (!sum || sum.includes('+0t FUEL · +0 CR') || seen.has(k)) continue;
+    seen.add(k); out.push(e); if (out.length >= 5) break;
   }
   return out;
 }
 
-function miniAtlas(ctx, state, cx, cy, maxR, time) {
+function miniAtlas(c, st, cx, cy, maxR, time) {
   const sc = maxR / 1620;
-  for (const c of RING_CONFIGS) {
-    const r = c.orbitalRadius * sc;
-    ring(ctx, cx, cy, r, c.ring <= (state.maxRingReached || 4) ? 'rgba(216,177,104,0.5)' : 'rgba(216,177,104,0.22)', c.ring === 4 || c.ring === 8 ? 1.3 : 1);
-    if (c.ring === 1 || c.ring === 4 || c.ring === 8) txt(ctx, `R${c.ring}`, cx + Math.cos(-0.62) * r + 4, cy + Math.sin(-0.62) * r - 4, '#f4de9c', 9, 800);
+  for (const cfg of RING_CONFIGS) {
+    const r = cfg.orbitalRadius * sc;
+    ring(c, cx, cy, r, `rgba(216,177,104,${cfg.ring <= (st.maxRingReached || 4) ? 0.55 : 0.24})`, cfg.ring === 4 || cfg.ring === 8 ? 1.2 : 0.9);
+    if (cfg.ring === 1 || cfg.ring === 4 || cfg.ring === 8) txt(c, `R${cfg.ring}`, cx + Math.cos(-0.62) * r + 4, cy + Math.sin(-0.62) * r - 4, '#f4de9c', 8.5, 800);
   }
-  for (const [col, lw] of [['rgba(94,234,212,0.24)', 4], ['rgba(94,234,212,0.75)', 1.4]]) {
-    ctx.strokeStyle = col;
-    ctx.lineWidth = lw;
-    for (const r of state.relays || []) seg(ctx, cx, cy, cx + r.x * sc, cy + r.y * sc);
+  for (const r of st.relays || []) {
+    seg(c, cx, cy, cx + r.x * sc, cy + r.y * sc, 'rgba(94,234,212,0.24)', 3.6);
+    seg(c, cx, cy, cx + r.x * sc, cy + r.y * sc, 'rgba(94,234,212,0.78)', 1.3);
   }
-  for (const s of state.sites || []) {
-    const sx = cx + s.x * sc, sy = cy + s.y * sc;
-    const col = s.relayed ? '#5eead4' : s.hauled ? '#fbbf24' : s.landed ? '#fb923c' : (s.revealed || s.scanned) ? 'rgba(244,228,193,0.72)' : 'rgba(148,163,184,0.28)';
-    const radV = s.relayed || s.hauled || s.landed ? 3.2 : (s.revealed || s.scanned) ? 2.0 : 1.5;
-    if (s.wonderId != null) ring(ctx, sx, sy, radV + 2.2, 'rgba(165,243,252,0.85)', 1.1);
-    dot(ctx, sx, sy, radV, col);
+  for (const s of st.sites || []) {
+    const sx = cx + s.x * sc, sy = cy + s.y * sc, rv = s.relayed || s.hauled || s.landed ? 3 : (s.revealed || s.scanned) ? 1.8 : 1.3;
+    if (s.wonderId != null) ring(c, sx, sy, rv + 2, 'rgba(165,243,252,0.85)', 1);
+    dot(c, sx, sy, rv, s.relayed ? '#5eead4' : s.hauled ? '#fbbf24' : s.landed ? '#fb923c' : (s.revealed || s.scanned) ? 'rgba(244,228,193,0.75)' : 'rgba(148,163,184,0.28)');
   }
-  if (state.ship) ring(ctx, cx + state.ship.x * sc, cy + state.ship.y * sc, 5 + Math.sin(time * 4) * 1.5, '#5eead4', 1.6);
-  dot(ctx, cx, cy, 4.2, '#fde68a');
+  if (st.ship) ring(c, cx + st.ship.x * sc, cy + st.ship.y * sc, 4.5 + Math.sin(time * 4) * 1.2, '#5eead4', 1.5);
+  dot(c, cx, cy, 3.8, '#fde68a');
 }
 
-function drawAtlasLegend(ctx, cx, y) {
-  const items = [['RELAY', '#5eead4', false], ['HAUL', '#fbbf24', false], ['SURFACE', '#fb923c', false], ['WONDER', '#a5f3fc', true], ['CHARTED', 'rgba(244,228,193,0.8)', false]];
-  ctx.font = '800 9.5px sans-serif';
-  let tot = 0;
-  for (const [lbl] of items) tot += 16 + ctx.measureText(lbl).width + 14;
-  let x = cx - tot * 0.5 + 8;
+function drawAtlasLegend(c, cx, y) {
+  const items = [['RELAY', '#0f766e', 0], ['HAUL', '#b45309', 0], ['SURFACE', '#c2410c', 0], ['WONDER', '#0369a1', 1]];
+  c.font = '800 9px sans-serif';
+  let tot = 0; for (const [lbl] of items) tot += 14 + c.measureText(lbl).width + 12;
+  let x = cx - tot * 0.5 + 6;
   for (const [lbl, col, halo] of items) {
-    if (halo) ring(ctx, x, y, 4.5, col, 1.3);
-    dot(ctx, x, y, halo ? 2.2 : 3.4, col);
-    txt(ctx, lbl, x + 7, y + 0.5, '#e2e8f0', 9.5, 800);
-    x += 16 + ctx.measureText(lbl).width + 12;
+    if (halo) ring(c, x, y, 4.2, col, 1.3);
+    dot(c, x, y, halo ? 2 : 3.2, col); txt(c, lbl, x + 7, y + 0.5, '#142322', 9, 800);
+    x += 14 + c.measureText(lbl).width + 10;
   }
-}
-
-function bar(ctx, x, y, w, label, val, maxVal, col) {
-  txt(ctx, label, x, y, '#e2e8f0', 11);
-  txt(ctx, String(val), x + w, y, col, 11, 800, 'right');
-  rr(ctx, x, y + 12, w, 12, 6, 'rgba(255,255,255,0.08)');
-  rr(ctx, x, y + 12, w * clamp(val / Math.max(1, maxVal), 0.06, 1), 12, 6, col);
 }
